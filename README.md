@@ -23,8 +23,8 @@ PiKi 네 repo(core / extractor / renderer / infra)에
 
 세 서비스의 배포는 "같은 블록들의 다른 부분집합 + 다른 파라미터"로 표현된다.
 
-각 서비스의 부분집합은 그 repo 의 `.github/workflows/deploy.yml` 이 정본이다. core·extractor 는
-blue-green(`deploy_slot.sh`), renderer 는 단일 컨테이너(`run_container.sh`)다.
+각 서비스의 부분집합은 그 repo 의 `.github/workflows/deploy.yml` 이 정본이다. 세 서비스 모두
+blue-green(`deploy_slot.sh`)이다.
 
 환경 차이의 대부분은 블록 본문이 아니라 **블록에 넘기는 인자**다. 블록이 도는 실행 기반은 **SSH runner 단일**로 확정했고,
 러너는 SSM Session Manager 를 거쳐 박스에 붙는다(`ssm-ssh`, 박스 SG 에 22 번 인바운드 없음). 블록은 순수 bash 라 실행 위치에 중립이다.
@@ -51,13 +51,17 @@ infra/
     extraction.proto             # 그 계약의 와이어 모양·code 분류 정본 (소비 repo 가 빌드 시점에 클래스 생성)
     render.proto                 # 렌더 계약 (extractor -> renderer: 요청·응답 모양·경로·read 타임아웃)
     internal-ranges.txt          # SSRF 로 막는 내부 주소 목록 (extractor·renderer·서버 방화벽이 함께 읽음)
-  blocks/        # 실행 위치 중립 공유 블록 (bash 스크립트 + 관측 설정)
-    healthcheck.sh
-    healthcheck.test.sh
-    run_container.sh
-    run_container.test.sh
+    ports.json                   # 서비스별 포트와 서버 Name 태그
+  blocks/        # 실행 위치 중립 공유 블록 (bash 스크립트 + 관측 설정). 인자와 종료 코드는 각 파일 머리 주석, 셀프 테스트는 같은 이름의 .test.sh
+    deploy_slot.sh   # blue-green 배포 조립. 아래 네 블록을 정해진 순서로 엮는다
+    slot_decide.sh   # 서빙 슬롯 판정
+    run_container.sh # 컨테이너 기동
+    healthcheck.sh   # 준비 완료까지 헬스 폴링
+    slot_switch.sh   # upstream 전환과 실패 시 원복
+    prune_images.sh  # 이미지 정리와 여유 공간 가드
+    service_url.sh   # 다른 서비스의 사설 주소 계산
+    ssm_env.sh       # SSM 파라미터로 컨테이너 env 파일 생성
     egress_wall.sh   # 컨테이너에서 내부 주소로 나가는 연결을 거절하는 서버 방화벽
-    egress_wall.test.sh
     alloy/       # 관측 수집기(Alloy) 공통 블록 (config.alloy·provision-alloy.sh·provision-alloy-ssm.sh)
   hooks/         # git hooks 정본 (commit-msg) — install.sh 가 각 repo 로 설치
   skills/        # 스킬 정본 (commit·coderabbit·pr·issue·session-check·session-close) — install.sh 가
@@ -67,7 +71,7 @@ infra/
     workspace-init.sh       # 팀원 1회 부트스트랩 (루트 git init·.gitignore·settings.json·CLAUDE.md import·repo clone)
     workspace-init.test.sh  # 위 스크립트 셀프 테스트 (오프라인 모드라 CI 에서도 돈다)
   claude/        # Claude Code 세션 자산 정본 — 설치 대상이 repo 가 아니라 사용자 홈(~/.claude)이라 그 구조를 미러링한다
-    hooks/       # 세션 훅 (session-title-emit·session-title-compute) — 제목을 대화 맥락으로 갱신
+    hooks/       # 세션 훅 (session-title-emit·session-title-compute 는 제목 갱신, ensure-assets 는 옮겨 간 워크트리에 공통 자산 설치)
     scripts/     # 워크스페이스 유틸 (piki-worktrees)
   .github/workflows/  # CI (정본) — shellcheck·블록 셀프테스트
     ci.yml
@@ -75,4 +79,5 @@ infra/
     app-jar-upload/   # CI 가 부트 JAR 을 아티팩트로 올림 (plain jar 제외·보존 3일)
     app-jar-resolve/  # 배포 러너가 JAR 을 확보 — workflow_run 이면 트리거 run 의 아티팩트, 아니면 러너 빌드
     ssm-ssh/          # Name 태그로 찾은 박스에 SSM Session Manager 경유 SSH 를 준비 — 뒤 스텝은 ssh·scp 를 그대로 쓴다
+    ops-pull/         # 비공개 ops repo 의 패치를 사람이 승인한 것만 PR 로 연다
 ```
