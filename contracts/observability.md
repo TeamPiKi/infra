@@ -101,17 +101,15 @@ Alloy receiver 는 `0.0.0.0:4318`/`4317` 로 bind 해 호스트 게이트웨이�
 ### 자격의 정본과 회전
 
 **GRAFANA_* 값의 정본은 SSM 공유 경로 `/piki/observability/grafana-*` 하나다** (SecureString,
-kebab-case: `grafana-metrics-url` 등 7건). 세 서비스 박스의 프로비저닝이 전부 이 경로를 읽는다 —
-읽는 방법 자체도 공용 블록 `provision-alloy-ssm.sh` 로 통일되어, 경로·실패 정책이 바뀌면 한 곳만
-고치면 된다(그 전에는 core `provision-runtime.sh` 4절과 extractor·renderer 의
-`provision-observability.sh` 에 같은 로직이 세 벌 복제돼 있었다).
+kebab-case: `grafana-metrics-url` 등 7건). 세 서비스 박스의 프로비저닝은 공용 블록
+`provision-alloy-ssm.sh` 로 이 경로를 읽는다. 경로·실패 정책이 바뀌면 그 블록만 고친다.
 각 박스 인스턴스 롤이 이 경로의 `ssm:GetParameter` 를 갖는다 (각 repo terraform).
-GH secrets·서비스별 SSM 사본은 폐기됐다 (TeamPiKi/core#771).
+GH secrets 나 서비스별 SSM 사본은 두지 않는다.
 
 **토큰 회전 절차** (Grafana Cloud 콘솔에서 새 토큰 발급 후):
 
 1. `aws ssm put-parameter --name /piki/observability/grafana-cloud-token --type SecureString --overwrite --value file://<값 파일>` — 한 곳이 끝.
-2. 각 박스에서 Alloy 재프로비저닝: core 는 다음 배포가 자동 수행, extractor·renderer 는 박스에서 `provision-observability.sh` 재실행 (또는 SSM run-command).
+2. 각 박스에서 Alloy 재프로비저닝: core·extractor·renderer 는 다음 배포가 자동 수행. 운영 DB 박스는 core 의 `provision-db-observability.yml` 워크플로를 실행.
 3. 확인: 각 박스 `curl -s localhost:12345/metrics | grep -E "prometheus_remote_write.*failed|loki_write_dropped"` 가 0, Grafana Explore 에 신규 데이터 유입.
 
 ## 버전 핀
@@ -121,15 +119,3 @@ GH secrets·서비스별 SSM 사본은 폐기됐다 (TeamPiKi/core#771).
   숫자를 중복해 박지 않는다.
 - provision-alloy.sh 는 기동 **전에** 같은 버전 이미지로 `validate` 게이트를 돌린다 — 잘못된
   config 로 산 수집기를 죽이지 않는다.
-
-## 이관 메모
-
-core 박스의 현행 Alloy config(`core/infra/alloy/config.alloy`)에는 이 공통 블록으로 대체되는
-두 가지가 있다:
-
-- **`EXTRACTOR_METRICS_TARGET` 크로스박스 scrape** — prod 에서 core 박스 Alloy 가 extractor
-  박스를 크로스 scrape 하던 방식. "수집기는 박스를 따라간다" 원칙에 따라 extractor 박스의 자기
-  Alloy 가 걷는 것으로 대체된다.
-- **`team3-(blue|green)` 컨테이너명 regex** — 서비스 열거 방식. label opt-in(`piki.observe`)으로 대체.
-
-둘 다 core 가 이 블록을 채택하는 시점에 폐기된다.
