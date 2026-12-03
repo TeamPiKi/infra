@@ -52,7 +52,8 @@ core(호출자)와 extractor(추출 서비스) 사이의 계약. 구현이 이 �
 - 처리 순서는 `download(bucket, key)`, OCR 추출, bbox 크롭(불가 시 원본), `upload(bucket, items/{uuid}.{ext})` 다.
   업로드한 결과의 public URL 이 `imageUrl` 이다.
 - `imageUrl` 은 항상 채워진다(크롭에 실패해도 원본이 올라간다). 이름·가격을 못 뽑으면 그 둘만 빈 200 이다.
-- 업로드 확장자·content-type 은 결과물을 따른다. 크롭했으면 png, 크롭 불가 포맷(HEIC·WebP·HEIF)은 원본 그대로다.
+- 업로드 확장자·content-type 은 결과물을 따른다. 크롭했으면 png 이고 사진의 회전 정보를 적용해 똑바로 세운 결과다.
+  PNG·JPEG·HEIC·HEIF 를 크롭한다. 크롭할 수 없는 포맷(WebP)과 변환에 실패한 HEIC·HEIF 는 원본 그대로다.
 - 모델 대체 규칙은 link 와 같다.
 
 ### ModelProbe
