@@ -369,7 +369,7 @@ enum ExtractionErrorCode {
   UNTRUSTWORTHY_VALUE = 7 [(disposition) = TRANSIENT];
   // 재시도에도 같은 LLM 실패(4xx·파싱 불가·정책 거부로 text part 부재).
   LLM_INVALID_RESPONSE = 8 [(disposition) = TRANSIENT];
-  // image 경로 전용. 빈 이미지·지원 밖 MIME.
+  // image 경로 전용. 빈 이미지·지원 밖 MIME·크기 상한 초과·깨진 사진.
   IMAGE_UNSUPPORTED = 9 [
     (disposition) = PERMANENT,
     (bucket) = EXTRACT_QUALITY
@@ -402,6 +402,8 @@ enum ExtractionErrorCode {
   ];
   // 스트림 경로 전용. 요청을 max_deliveries 번 꺼내 가고도 끝내지 못했거나, 요청을 읽을 수 없거나, 정책에 image_bucket 이 없음.
   DELIVERY_EXHAUSTED = 21 [(disposition) = TRANSIENT];
+  // image 경로 전용. 사진 변환은 한 번에 한 장이라, 앞 사진을 기다리다 시간을 넘김.
+  IMAGE_BUSY = 22 [(disposition) = TRANSIENT];
 
   // probe 전용. 그런 모델 부재(Gemini 404) - 오타이거나 폐기된 모델.
   MODEL_NOT_FOUND = 18 [
