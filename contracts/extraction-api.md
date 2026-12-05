@@ -52,9 +52,12 @@ core(호출자)와 extractor(추출 서비스) 사이의 계약. 구현이 이 �
 - 처리 순서는 `download(bucket, key)`, JPEG 변환, OCR 추출, bbox 크롭, `upload(bucket, items/{uuid}.{ext})` 다.
   업로드한 결과의 public URL 이 `imageUrl` 이다.
 - 변환 결과는 똑바로 선 sRGB JPEG 이고 메타데이터가 없다. 추출·크롭·저장이 모두 이 사진을 쓴다.
-- `imageUrl` 은 항상 채워진다. 상품 위치를 못 찾으면 자르지 않은 JPEG, 변환에 실패하면 원본이 올라간다.
+- 변환한 사진만 LLM 에 보낸다. 변환하지 못하면 원본으로 대신하지 않고 실패로 끝낸다.
+  - 사진 탓이면 `IMAGE_UNSUPPORTED` 다. 크기 상한 초과, 이미지가 아님, 깨짐, 혼자 변환해도 시간·메모리를 넘김.
+  - 앞 사진의 변환을 기다리다 시간을 넘기면 `IMAGE_BUSY` 다. 사진은 멀쩡해 다시 보내면 된다.
+- 성공이면 `imageUrl` 은 항상 채워진다. 상품 위치를 못 찾으면 자르지 않은 JPEG 가 올라간다.
   이름·가격을 못 뽑으면 그 둘만 빈 200 이다.
-- 업로드 확장자·content-type 은 결과물을 따른다. 변환했으면 jpg, 변환에 실패했으면 원본의 것이다.
+- 업로드 확장자·content-type 은 항상 jpg 다.
 - 모델 대체 규칙은 link 와 같다.
 
 ### ModelProbe
