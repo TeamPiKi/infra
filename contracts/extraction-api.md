@@ -23,14 +23,16 @@ core(호출자)와 extractor(추출 서비스) 사이의 계약. 구현이 이 �
 
 ## 1. 응답 3갈래
 
-| Extractor 응답 | 의미 | core 전이 |
-|---|---|---|
-| 2xx + 추출 결과 | 성공 | `markReady` |
-| 422 + `{code}` | 확정 실패 | 즉시 `markFailed` |
-| 그 외 전부 (5xx·타임아웃·연결 실패·미지의 상태) | 일시 실패 | PROCESSING 유지 후 recover 재시도 (attempt 상한 2) |
+HTTP 경로의 응답 규칙이다. 스트림 경로의 결과는 8절이 정한다.
 
-- 전이 판정은 HTTP status 만 쓴다. `code` 는 관측용이고, 모르는 code 여도 422 면 확정 실패다.
-- 분류할 수 없는 실패는 전부 일시로 떨어진다(fail-safe). 재시도 비용은 호출자의 attempt 상한이 바운드한다.
+| Extractor 응답 | 의미 | 같은 요청을 다시 보내면 |
+|---|---|---|
+| 2xx + 추출 결과 | 성공 | 해당 없음 |
+| 422 + `{code}` | 확정 실패 | 같은 실패다. 다시 보내지 않는다 |
+| 그 외 전부 (5xx·타임아웃·연결 실패·미지의 상태) | 일시 실패 | 결과가 달라질 수 있다. 다시 보내도 된다 |
+
+- 갈래 판정은 HTTP status 만 쓴다. `code` 는 관측용이고, 모르는 code 여도 422 면 확정 실패다.
+- 분류할 수 없는 실패는 전부 일시로 떨어진다(fail-safe). 다시 보낼지와 그 횟수의 상한은 호출자가 정한다(0절).
 - code 의 `disposition` 옵션과 1:1 이다. `PERMANENT` 는 422, `TRANSIENT` 는 502.
 
 ## 2. 엔드포인트
@@ -43,7 +45,7 @@ core(호출자)와 extractor(추출 서비스) 사이의 계약. 구현이 이 �
   warn 로그와 `gemini.model.fallback` 카운터에만 남는다.
 - 400·5xx·timeout 은 대체하지 않는다. 400 은 요청 쪽 결함일 수 있어 대체가 버그를 덮고, 나머지는 모델을
   바꿔도 풀리지 않는다.
-- 헤더 `X-Correlation-Id`(선택)는 호출자의 item_snapshot id 다. 로그 상관용이고 동작에 영향 없다.
+- 헤더 `X-Correlation-Id`(선택)는 호출자가 정한 식별자다. 로그 상관용이고 동작에 영향 없다.
 - `blocked_domains` 는 요청을 보내기 전에 대조한다. 응답을 받은 뒤 거르면 차단한 곳에 요청이 이미 나간 뒤다.
   같은 목록을 렌더 서비스에도 넘겨 브라우저의 이동도 같은 규칙을 따른다.
 
@@ -89,16 +91,14 @@ core(호출자)와 extractor(추출 서비스) 사이의 계약. 구현이 이 �
 
 ## 3. bucket (확정 실패의 운영 분류)
 
-값과 뜻의 정본은 `extraction.proto` 의 `Bucket` enum 이다. 확정 실패에만 붙고, 일시 실패는 recover 가
-종결 시 집계한다.
+값과 뜻의 정본은 `extraction.proto` 의 `Bucket` enum 이다. 확정 실패 code 에만 붙고, 일시 실패 code 에는 없다.
 
 ## 4. 타임아웃 예산
 
 | 층 | 값 | 근거 |
 |---|---|---|
-| core 회수 기준 | core `ItemParseOutboxQueue` 의 stuckAfter | 이 시간 지나도 PROCESSING 이면 recover 가 다시 발주 |
-| core -> Extractor HTTP read | proto 의 `caller_read_timeout_seconds` (connect 2s) | connect 와 합이 회수 기준 미만(core 가 부팅에서 검사). recover 의 유령 중복 발주 방지. 전 경로 공용 |
-| Extractor 내부 합계 (link) | 호출자 read 타임아웃에서 여유를 뺀 값(`ExtractionDeadline`) | 지나면 render·LLM 단계를 새로 시작하지 않음 |
+| 호출자 -> Extractor HTTP read | proto 의 `caller_read_timeout_seconds` (connect 2s) | HTTP 전 경로 공용. 아래 Extractor 내부 합계(link)의 기준 |
+| Extractor 내부 합계 (link) | 호출자 read 타임아웃에서 여유를 뺀 값(`ExtractionDeadline`) | 지나면 render·LLM 단계를 새로 시작하지 않음. 스트림 경로의 link 요청도 같은 값을 쓴다(8절) |
 | 대상 몰 fetch (link) | connect 5s / read 15s | |
 | 헤드리스 render (link) | connect 2s / read 는 render.proto 의 `caller_read_timeout_seconds` | 실측 전형 1.6-5.5s 대비 약 4배 여유. headless-first 최악(connect + render read + LLM read)이 호출자 read 타임아웃 안에 들도록 상한 |
 | Gemini | read 30s | link LLM fallback·image OCR 동일 |
@@ -108,8 +108,9 @@ core(호출자)와 extractor(추출 서비스) 사이의 계약. 구현이 이 �
   Extractor 의 테스트가 대조한다.
 - 에스컬레이션 경로(plain 실패 후 headless)의 단일 hop 최악(fetch connect + read, render connect + read, LLM read)은
   호출자 read 타임아웃 안에 든다. 예외는 redirect 누적이다. hop 마다 fetch 타임아웃이 새로 적용돼 fetch 단독 이론
-  최악이 약 120s 라 여기에 render 와 LLM read 가 얹히면 넘는다. 넘치면 호출자가 일시 실패로 처리해 재시도하고,
-  Extractor 가 무상태라 중복 발주는 안전하다.
+  최악이 약 120s 라 여기에 render 와 LLM read 가 얹히면 넘는다. 넘치면 HTTP 경로에서는 호출자의 read 타임아웃이
+  끊어 일시 실패가 된다. Extractor 가 무상태라 다시 보내도 안전하다. 스트림 경로에는 끊어 주는 호출자가 없어
+  늦어진 요청은 8절의 이어받기와 기한이 다룬다.
 
 ## 5. 진화 규칙
 
