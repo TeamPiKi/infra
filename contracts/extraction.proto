@@ -226,7 +226,15 @@ message FieldSource {
   oneof source {
     CssSource css = 1;
     JsonSource json = 2;
+    FirstOf first_of = 3;
   }
+}
+
+// 한 몰 안에서 페이지 모양에 따라 자리가 갈리는 필드. 적힌 순서로 시도해 처음 읽힌 값을 씀.
+// 자리가 2개 미만이거나 5개 초과, 또는 안에 first_of 가 있으면 해석 못 한 규칙.
+// 읽기 상태를 합치는 규칙은 extraction-api.md 7절.
+message FirstOf {
+  repeated FieldSource sources = 1;
 }
 
 // 문서의 요소에서 읽음. 맞는 요소가 여럿이면 문서 순서의 첫 요소.
