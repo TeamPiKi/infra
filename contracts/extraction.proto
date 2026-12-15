@@ -296,6 +296,8 @@ message RuleProbeResult {
   bool discarded = 7;
   // 실제 추출이었다면 absent_original_price 선언이 정가를 판매가로 채웠는가. by_rule 의 정가에는 싣지 않음.
   bool no_discount_applied = 8;
+  // 시험한 문서에서 값을 읽은 자리의 FieldSource.id. 고르는 규칙은 extraction-api.md 7절. 순서는 뜻이 없음.
+  repeated string rule_source_ids = 9;
 }
 
 // 값을 만든 추출 경로. 호출자의 snapshot 출처(SERVER/SERVER_LLM) 구분 근거.
